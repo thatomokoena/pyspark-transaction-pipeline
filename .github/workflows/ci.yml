@@ -1,0 +1,34 @@
+# CRITERIA: 2.10 CI/CD — pull-request checks (runnable locally via the same Make targets).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build app image
+        run: make build
+
+      - name: Unit and integration tests
+        run: make test
+
+      - name: Data contract lint
+        run: |
+          docker run --rm -v "$PWD/contracts:/contracts:ro" \
+            datacontract/cli:latest lint /contracts/transactions.odcs.yaml
+
+      - name: Data contract breaking (vs main)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin main --depth=1
+          git show origin/main:contracts/transactions.odcs.yaml > /tmp/base-contract.yaml || exit 0
+          docker run --rm \
+            -v "$PWD/contracts:/contracts:ro" \
+            -v /tmp/base-contract.yaml:/base/transactions.odcs.yaml:ro \
+            datacontract/cli:latest breaking /contracts/transactions.odcs.yaml --base /base/transactions.odcs.yaml

@@ -1,0 +1,2 @@
+transaction_id,customer_id,transaction_amount,currency,transaction_timestamp,transaction_status,ingestion_timestamp,loyalty_tier
+TXN1,C1,10.00,zar,2026-11-30T08:00:00Z,settled,2026-11-30T08:01:00Z,gold

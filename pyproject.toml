@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyspark-transaction-pipeline"
+version = "1.0.0"
+description = "Interview-sized PySpark + Delta Lake transaction pipeline"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "pyspark==3.5.3",
+  "delta-spark==3.2.1",
+  "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.3.4",
+  "mypy>=1.11",
+  "ruff>=0.6",
+  "types-PyYAML>=6.0",
+  "pre-commit>=4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+# Airflow DAG tests need the Airflow image (make airflow-test); skip in the pipeline image.
+norecursedirs = ["airflow", ".*", "build", "dist", "*.egg", "warehouse", "checkpoints"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unreachable = true
+packages = ["shared", "pipelines"]
+mypy_path = "src"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = ["pipelines.transactions.dags.*"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = [
+  "pyspark",
+  "pyspark.*",
+  "delta",
+  "delta.*",
+  "py4j",
+  "py4j.*",
+  "airflow",
+  "airflow.*",
+  "pipeline_docker",
+]
+ignore_missing_imports = true

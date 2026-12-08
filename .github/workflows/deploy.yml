@@ -1,0 +1,49 @@
+# CRITERIA: 2.10 CI/CD — deploy path (NOT executed in this repository; no AWS account wired).
+# Assumes an existing Terraform folder and an OIDC role that can deploy Lambda/Step Functions.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload job artifacts
+        run: |
+          # Upload the PySpark package and contracts to the deployment bucket assumed by Terraform.
+          echo "NOT EXECUTED LOCALLY — placeholder for aws s3 sync of src/ and contracts/"
+
+      - name: Terraform plan
+        working-directory: terraform
+        run: |
+          terraform init
+          terraform plan -out=tfplan
+
+      - name: Terraform apply
+        working-directory: terraform
+        run: terraform apply -auto-approve tfplan
+
+      - name: Smoke test
+        run: |
+          # Trigger a PySpark job / Step Functions execution against a known fixture and assert SUCCESS.
+          echo "NOT EXECUTED LOCALLY — placeholder smoke test"
+
+      - name: Keep previous artifact for rollback
+        if: always()
+        run: echo "Previous artifact retention is assumed to be handled by the deployment bucket versioning."

@@ -1,0 +1,31 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.37.0
+    hooks:
+      - id: yamllint
+        args: [-d, "{extends: default, rules: {line-length: {max: 200}, document-start: disable}}"]
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.15.0
+    hooks:
+      - id: mypy
+        additional_dependencies:
+          - types-PyYAML>=6.0
+        args: [--explicit-package-bases]
+        files: ^src/
+
+  - repo: local
+    hooks:
+      - id: datacontract-lint
+        name: datacontract lint
+        entry: bash -c 'docker run --rm -v "$PWD/contracts:/contracts:ro" datacontract/cli:latest lint /contracts/transactions.odcs.yaml'
+        language: system
+        pass_filenames: false
+        files: ^contracts/

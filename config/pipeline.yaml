@@ -1,0 +1,28 @@
+pipeline:
+  name: transaction_pipeline
+  version: "1.0.0"
+  source_system: demo_transactions
+  timezone: UTC
+
+paths:
+  input: data/raw
+  # Warehouse tables live on MinIO via Spark S3A (see shared/storage/paths.py).
+  # Local --warehouse overrides are for pytest / scenarios only.
+  contract: contracts/transactions.odcs.yaml
+
+processing:
+  # Documentation of the business key; the code constant is pipelines/transactions/domain/schema.py:BUSINESS_KEY.
+  # The authoritative definition lives in the data contract (customProperties.business_key).
+  business_key: transaction_id
+  # 1.8: a record is flagged is_late_arrival when ingestion_timestamp - transaction_timestamp exceeds this.
+  # It is an annotation only. Late records are never dropped; see shared/transformations/late_arrivals.py.
+  allowed_lateness_days: 3
+  # 2.7: max FAILED attempts before a file is skipped and alerted.
+  max_attempts: 3
+
+alerting:
+  # 2.11: local default is structured JSON logs. email/chat are stubs (docs/STUBS.md).
+  channel: log
+  routing:
+    critical: [provider, owner]
+    warning: [owner]

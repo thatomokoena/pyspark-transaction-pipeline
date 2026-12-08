@@ -1,0 +1,8 @@
+transaction_id,customer_id,transaction_amount,currency,transaction_timestamp,transaction_status,ingestion_timestamp
+TXN001,C001,125.50,zar,2026-11-28T08:10:00Z,settled,2026-11-28T08:11:00Z
+TXN002,C002,89.99,zar,2026-11-28T09:20:00Z,settled,2026-11-28T09:21:00Z
+TXN003,C003,450.00,zar,2026-11-27T14:00:00Z,settled,2026-11-28T10:00:00Z
+TXN004,C004,ABC,zar,2026-11-28T10:00:00Z,settled,2026-11-28T10:01:00Z
+TXN005,,10.00,zar,2026-11-28T11:00:00Z,settled,2026-11-28T11:01:00Z
+TXN006,C006,75.25,zar,not-a-timestamp,settled,2026-11-28T12:00:00Z
+TXN007,C007,20.00,zar,2026-11-28T13:00:00Z,settled,2026-11-28T13:01:00Z

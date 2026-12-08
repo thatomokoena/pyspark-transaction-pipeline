@@ -1,0 +1,86 @@
+# CRITERIA: 2.5 Data contracts (Open Data Contract Standard v3.2 style)
+# Runtime: loaded by data_contract/loader.py via PyYAML.
+# CI: datacontract-cli lint / breaking (see .github/workflows/ci.yml).
+apiVersion: v3.0.2
+kind: DataContract
+id: transactions
+name: Partner transactions
+version: "1.0.0"
+status: active
+description:
+  purpose: >
+    Daily partner transaction files. Source timestamps must be ISO 8601 with an explicit offset.
+  limitations: >
+    Local runtime is Spark 3.5.3 / Delta 3.2.1; AWS services are design-only.
+  usage: Ingested by the transaction pipeline into Delta Lake.
+
+schema:
+  - name: transactions
+    physicalType: file
+    physicalName: transactions_*.csv
+    delimiter: ","
+    primaryKey:
+      - transaction_id
+    properties:
+      - name: transaction_id
+        logicalType: string
+        required: true
+        primaryKey: true
+        description: Business key for a transaction.
+      - name: customer_id
+        logicalType: string
+        required: true
+      - name: transaction_amount
+        logicalType: string
+        required: true
+        description: Decimal text; cast to DECIMAL(18,2) by the validator.
+      - name: currency
+        logicalType: string
+        required: true
+      - name: transaction_timestamp
+        logicalType: string
+        required: true
+        description: ISO 8601 with explicit offset, e.g. 2026-12-01T20:45:00+02:00
+      - name: transaction_status
+        logicalType: string
+        required: true
+      - name: ingestion_timestamp
+        logicalType: string
+        required: true
+        description: Source version timestamp; ISO 8601 with explicit offset.
+
+slaProperties:
+  - property: latency
+    value: 6
+    unit: hours
+    description: Available for loyalty processing by 06:00 Africa/Johannesburg.
+  - property: timezone
+    value: Africa/Johannesburg
+  - property: earlyWarningHour
+    value: 5
+    description: Alert if nothing has landed by ~05:00 local.
+
+team:
+  - username: partner-provider
+    role: provider
+    email: partner@example.com
+  - username: data-owner
+    role: owner
+    email: data-owner@example.com
+
+customProperties:
+  - property: on_missing_required_column
+    value: fail
+  - property: on_new_column
+    value: append_new_columns
+  - property: on_missing_optional_column
+    value: warn_null_fill
+  - property: alert_on
+    value:
+      - new_column
+      - missing_optional_column
+  - property: business_key
+    value: transaction_id
+  - property: max_reject_rate
+    value: 0.5
+    description: Max share of rows in a file that may be rejected before the file fails.

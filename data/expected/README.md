@@ -1,0 +1,1 @@
+Expected behaviour: valid business keys are unique in transactions_clean; malformed rows and duplicate losers appear in transactions_quarantine; re-running with --reprocess does not increase the clean business-key count. Exact counts may change if sample data is edited.

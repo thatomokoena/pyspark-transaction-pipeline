@@ -1,0 +1,161 @@
+services:
+  app:
+    build: .
+    container_name: transaction-pipeline
+    working_dir: /app
+    environment:
+      PYTHONPATH: /app/src
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./data:/app/data
+      - ./src:/app/src
+      - ./scripts:/app/scripts
+      - ./tests:/app/tests
+      - ./config:/app/config:ro
+      - ./contracts:/app/contracts:ro
+      - ivy-cache:/root/.ivy2
+    depends_on:
+      minio:
+        condition: service_healthy
+    profiles: ["pipeline"]
+
+  # Object store for bronze NDJSON + silver/gold/ops Delta (Spark S3A).
+  # MinIO stopped publishing to Docker Hub/Quay; frozen Bitnami legacy image creates
+  # MINIO_DEFAULT_BUCKETS on start. Replace with your organisation's MinIO/S3 in prod.
+  minio:
+    image: bitnamilegacy/minio:2024.12.18
+    container_name: transaction-minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_DEFAULT_BUCKETS: bronze,silver,gold
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # --- Airflow (profile: airflow). Local orchestrator for criteria 2.1 / 2.2 / 2.8. ---
+  # Start with: make airflow-up. UI: http://localhost:8080 (admin/admin by default).
+  postgres:
+    image: postgres:16-alpine
+    container_name: transaction-airflow-postgres
+    profiles: ["airflow"]
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 10
+      timeout: 5s
+    restart: always
+
+  airflow-init:
+    <<: &airflow-common
+      image: apache/airflow:2.9.3-python3.11
+      environment: &airflow-common-env
+        AIRFLOW__CORE__EXECUTOR: LocalExecutor
+        AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+        AIRFLOW__CORE__FERNET_KEY: "dGVzdC1mZXJuZXQta2V5LWZvci1sb2NhbC1kZW1vLXVzZS1vbmx5"
+        AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+        AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+        AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+        AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+        # Match contract SLA timezone.
+        AIRFLOW__CORE__DEFAULT_TIMEZONE: Africa/Johannesburg
+        PIPELINE_IMAGE: ${PIPELINE_IMAGE:-pyspark-transaction-pipeline-app:latest}
+        HOST_PROJECT_DIR: ${HOST_PROJECT_DIR:-}
+        _PIP_ADDITIONAL_REQUIREMENTS: apache-airflow-providers-docker==3.12.3
+        MINIO_ENDPOINT: http://minio:9000
+        MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+        MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      volumes:
+        - ./airflow/dags:/opt/airflow/dags
+        # Pipeline-owned DAGs overlay (only the dags/ subfolder — not Spark modules).
+        - ./src/pipelines/transactions/dags:/opt/airflow/dags/transactions
+        - ./airflow/plugins:/opt/airflow/plugins
+        - ./data:/opt/airflow/data
+        - ./tests/airflow:/opt/airflow/tests_airflow
+        - /var/run/docker.sock:/var/run/docker.sock
+      user: "${AIRFLOW_UID:-50000}:0"
+      depends_on:
+        postgres:
+          condition: service_healthy
+    profiles: ["airflow"]
+    container_name: transaction-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        if [[ -z "$${HOST_PROJECT_DIR}" ]]; then
+          echo "HOST_PROJECT_DIR must be set to the absolute host path of this repo" >&2
+          exit 1
+        fi
+        airflow db migrate
+        airflow users create \
+          --username $${_AIRFLOW_WWW_USER_USERNAME:-admin} \
+          --password $${_AIRFLOW_WWW_USER_PASSWORD:-admin} \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@example.com || true
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_WWW_USER_USERNAME:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_WWW_USER_PASSWORD:-admin}
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    profiles: ["airflow"]
+    container_name: transaction-airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+  airflow-scheduler:
+    <<: *airflow-common
+    profiles: ["airflow"]
+    container_name: transaction-airflow-scheduler
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 15s
+      timeout: 20s
+      retries: 20
+      start_period: 40s
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+volumes:
+  minio-data:
+  airflow-postgres-data:
+  ivy-cache:
